@@ -81,7 +81,13 @@ def main():
 
         print("Starting Predbat standalone...", flush=True)
         forwarded = False
-        child = subprocess.Popen([sys.executable, "hass.py"], cwd=root)
+        try:
+            child = subprocess.Popen([sys.executable, "hass.py"], cwd=root)
+        except OSError as e:
+            # The shell loop this replaced retried a failed start too
+            print("Error: could not start hass.py ({}), retrying in {} seconds".format(e, RESTART_DELAY), flush=True)
+            delay_unless_stopped(RESTART_DELAY)
+            continue
         # A signal that arrived while hass.py was being started
         forward_stop()
         status = child.wait()
