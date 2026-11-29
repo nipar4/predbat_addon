@@ -67,8 +67,8 @@ See Steps above for required modifications
 
 ## Stopping the container
 
-On `docker stop` (SIGTERM), the wrapper forwards the signal to Predbat and the container exits 0 once Predbat has
-stopped. What Predbat does with the signal depends on its version:
+On `docker stop` (SIGTERM), the wrapper forwards the signal to Predbat. Cleanup and the container exit status
+depend on the Predbat version and how shutdown completes:
 
 - Until Predbat's own graceful shutdown (springfall2008/batpred#6427) is released, Predbat is killed by the signal
   rather than shut down: the container stops within a few seconds and exits 0, but Predbat's components get no
@@ -83,9 +83,9 @@ as a starting point; long plans can exceed it. Use `--stop-timeout 30` (`docker 
 (Compose) or `docker stop -t 30`. With Podman, use `--stop-timeout 30` or a Quadlet `StopTimeout=30`, and keep the
 systemd unit's `TimeoutStopSec` above it.
 
-The Alpine and Slim images set `S6_KILL_GRACETIME=1000`: once the Predbat service is down, s6-overlay waits 1 second
-(instead of its usual 3 seconds) for any leftover process before killing it. This is optional. To restore s6's
-default, set `-e S6_KILL_GRACETIME=3000` (or `S6_KILL_GRACETIME: 3000` under Compose `environment:`). That gives
+The Alpine and Slim images default to `S6_KILL_GRACETIME=1000`. This sets the grace period for s6-overlay's final
+process sweep (after the services are down, between its TERM and KILL to anything left) to 1 second instead of s6's
+usual 3 seconds. This is optional. To restore s6's default, set `-e S6_KILL_GRACETIME=3000` (or `S6_KILL_GRACETIME: 3000` under Compose `environment:`). That gives
 leftover processes more time, but with a graceful Predbat stop it can overrun Docker's default 10 seconds unless the
 stop timeout is raised as above.
 
