@@ -68,10 +68,12 @@ def main():
 
     print("Bootstrap Predbat", flush=True)
     while stop_signal is None:
-        # Predbat itself is baked into the image at build time (from a pinned
-        # commit); nothing is downloaded at runtime. run.standalone.sh copies
-        # apps.yaml into place before this script runs, so a missing one is a
-        # setup error.
+        # run.standalone.sh copies only the image's *.py files and apps.yaml
+        # into /config. On a fresh /config, hass.py finds Predbat's other
+        # files missing, downloads its own release from GitHub, installs it
+        # into /config and exits, and the loop below restarts it (upstream's
+        # self-install path, kept on purpose). A missing apps.yaml is a setup
+        # error.
         if not os.path.exists(config):
             print("Error: {} not found, cannot start Predbat, retrying in {} seconds".format(config, MISSING_CONFIG_DELAY), flush=True)
             delay_unless_stopped(MISSING_CONFIG_DELAY)
