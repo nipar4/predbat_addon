@@ -1,5 +1,17 @@
 #!/bin/sh
 
+# tini is PID 1 and passes SIGTERM/SIGINT to this script. Until it execs
+# startup.py, a stop ends the script cleanly with exit 0.
+sleep_pid=
+stop() {
+    if [ -n "$sleep_pid" ]; then
+        kill -TERM "$sleep_pid" 2>/dev/null || :
+        wait "$sleep_pid" 2>/dev/null || :
+    fi
+    exit 0
+}
+trap stop TERM INT
+
 # Copy program files to /config
 if [ -z "$(ls -A /config)" ]; then
     echo "/config directory is empty, copying files"
@@ -22,7 +34,11 @@ do
         echo "Please Update apps.yaml"
         echo "Once updated please delete line 13 'template: True'"
         echo "#################################################"
-        sleep 30
+        # In the background with wait, so the trap runs during the sleep
+        sleep 30 &
+        sleep_pid=$!
+        wait "$sleep_pid"
+        sleep_pid=
     else
         echo "modified apps.yaml present"
         break
@@ -40,13 +56,7 @@ if ! grep -Eq '^[[:space:]]*web_(username|password):[[:space:]]*[^[:space:]#]' /
     echo "#################################################"
 fi
 
-# Start Predbat
-
-while true
-do
-    echo "Starting Predbat standalone..."
-    echo "starting startup.py..........."
-    python3 startup.py
-    echo "Predbat crashed. Restarting in 5 seconds..."
-    sleep 5
-done
+# Start Predbat. startup.py restarts hass.py when it exits on its own and
+# stops it on SIGTERM/SIGINT. Run the image's copy: an older startup.py in
+# /config is never refreshed, because the copy above uses cp -n.
+exec python3 /addon/startup.py
