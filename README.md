@@ -35,6 +35,7 @@ By default, the container operates in the root Docker context. This can be custo
 
 ```bash
 docker run -d --name predbat \
+  --stop-timeout 30 \
   -v /path/to/local/config:/config \
   -v /etc/localtime:/etc/localtime \
   nipar44/predbat_addon:tag
@@ -54,6 +55,7 @@ services:
     container_name: predbat
     image: nipar44/predbat_addon:tag
     restart: unless-stopped
+    stop_grace_period: 30s
     ports:
       - 5052:5052
     user: predbat
@@ -62,6 +64,18 @@ services:
       - /etc/localtime:/etc/localtime:ro
 ```
 See Steps above for required modifications
+
+## Stopping the container
+
+On `docker stop` (SIGTERM), the container passes the signal on to Predbat and exits 0 once it has stopped. A Predbat
+version with graceful shutdown (springfall2008/batpred#6427) then stops its components, giving them up to 8 seconds
+in all, and exits 1 if any were still running at that point. The noble image passes that 1 on as its own exit code;
+on alpine/slim, s6-overlay reports 0 and the overrun shows only in predbat.log ("Threads still running").
+
+Give the container more than those 8 seconds to stop. Docker's default of 10 seconds is just enough for a normal stop,
+but a stop that arrives while Predbat is calculating a plan waits for the plan to finish first. Use `--stop-timeout 30`
+(`docker run`), `stop_grace_period: 30s` (Compose) or `docker stop -t 30`. With Podman, use `--stop-timeout 30` or
+a Quadlet `StopTimeout=30`, and keep the systemd unit's `TimeoutStopSec` above it.
 
 ## Advanced Configuration
 

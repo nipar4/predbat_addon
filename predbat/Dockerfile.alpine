@@ -136,4 +136,11 @@ LABEL \
 # shows as unhealthy instead of healthy
 HEALTHCHECK --interval=60s --timeout=5s --start-period=120s \
     CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5052/dash"]
+# Stop timing (homelab-runbooks #530): s6 waits for the predbat service to
+# go down with no time limit, and Predbat gives its own shutdown up to 8 s.
+# s6-linux-init then sends TERM to anything left and waits S6_KILL_GRACETIME
+# before KILL; that wait is spent even when nothing is left, so the default
+# 3000 ms on top of Predbat's 8 s overran Docker's default 10 s stop. 1000 ms
+# keeps a stop inside 10 s; see the README for docker stop -t.
+ENV S6_KILL_GRACETIME=1000
 ENTRYPOINT ["/init"]
