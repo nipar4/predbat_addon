@@ -53,20 +53,22 @@ jobs:
         id: prep
         run: |
           set -euo pipefail
+          # Fixed messages: a rejected input is never echoed into the log
           if ! [[ "$BATPRED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "batpred_sha must be a full 40-character commit SHA, got '${BATPRED_SHA}'"
+            echo "batpred_sha must be a full 40-character lowercase commit SHA"
             exit 1
           fi
           if ! [[ "$BATPRED_REPO" =~ ^https://github\.com/[A-Za-z0-9_.-]+/batpred\.git$ ]]; then
-            echo "batpred_repo must be https://github.com/<owner>/batpred.git, got '${BATPRED_REPO}'"
+            echo "batpred_repo must be https://github.com/<owner>/batpred.git"
             exit 1
           fi
           source versions.env
           tag="${USER}/predbat_addon:${VARIANT}-test"
-          # The only tags this workflow may push
+          # The only two images this workflow may push, named in full so the
+          # guard holds whatever the Docker Hub username secret says
           case "$tag" in
-            */predbat_addon:noble-test|*/predbat_addon:alpine-test) ;;
-            *) echo "Refusing to push '${tag}'"; exit 1 ;;
+            nipar44/predbat_addon:noble-test|nipar44/predbat_addon:alpine-test) ;;
+            *) echo "Refusing to push: the image name is not nipar44/predbat_addon:noble-test or :alpine-test"; exit 1 ;;
           esac
           {
             echo "tag=${tag}"
