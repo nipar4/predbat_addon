@@ -74,6 +74,10 @@ predbat/
                                # calls `gh workflow run sync-predbat.yml`, a workflow_dispatch, rather than relying on its
                                # own push), and the way to force a rebuild of the current versions.env on demand.
   sync-addon.yml              # daily: merges upstream springfall2008/predbat_addon main, bumps ADDON_VERSION, triggers sync-predbat.yml
+  build-test-images.yml           # manual only: builds and pushes nipar44/predbat_addon:noble-test and :alpine-test
+                                    # (amd64+arm64) from the branch it runs on, with apps/predbat from a given batpred
+                                    # repo + full commit SHA (e.g. a fork carrying an unreleased fix); never touches
+                                    # latest/alpine-latest/slim-*/version tags. Must be on main to be dispatchable.
   lint-workflows.yml              # runs actionlint against .github/workflows/*.yml on push and PR
   lint-build-boot-test.yml        # on push/PR touching predbat/Dockerfile.{alpine,noble,slim}, predbat/rootfs/**,
                                     # predbat/requirements.txt, or versions.env: hadolint + shellcheck, then a real
@@ -167,13 +171,25 @@ predbat/
   depends on it and does its own separate initial wait for HA to become reachable, then execs
   `rootfs/alpine/run.docker.sh` — **not** `startup.py` — which copies `apps.yaml` into `/config` on first
   run and blocks until the user removes `template: true` from it, then execs `python3 /addon/startup.py`.
-  `startup.py`'s own logic is mostly a fallback that re-downloads a Predbat release zip from GitHub if
-  `apps.yaml` is missing (dead code on this path, since `run.docker.sh` already guarantees it exists) —
-  it finishes by running `python3 /addon/hass.py` via `os.system` (not `exec`), then sleeps 20s.
+  `startup.py` is single-shot: it starts `/addon/hass.py` with `subprocess.Popen` (nothing is downloaded at
+  runtime), forwards SIGTERM/SIGINT to it and waits, then exits with hass.py's status (0 when it stopped on the
+  forwarded signal). An exit nobody asked for (hass.py exits 0 to reload after a file change) waits 20 s and
+  exits, and s6 restarts the service. The images set `ENV S6_KILL_GRACETIME=1000`, so s6's final process sweep
+  waits 1 s instead of 3 s and a graceful Predbat stop (8 s budget, upstream batpred #6427) fits Docker's stop
+  timeout more often; 30 s is still the advised stop timeout (README "Stopping the container").
+- **Startup flow (noble, no s6):** `tini` is PID 1 (plain, not `-g`) and runs `sh /addon/run.standalone.sh`, which
+  copies `/addon/*.py` and `apps.yaml` into `/config` only when files are missing (`cp -n`), waits out
+  `template: true`, then execs `python3 /addon/startup.py` - always the image's copy, never `/config/startup.py`,
+  so wrapper fixes reach existing installs. That `startup.py` owns the restart loop: it runs `hass.py` from
+  `/config` (so an existing `/config` keeps its own Predbat files, and a fresh one self-installs the release on
+  first boot, #531), restarts it 25 s after an exit nobody asked for, retries if it cannot be started, and on
+  SIGTERM/SIGINT forwards the signal, waits and exits with hass.py's status (an overrun's 1 passes through).
 - **Multiple near-duplicate startup scripts exist** (`rootfs/{addon,noble,alpine,test}/startup.py` and the
   various `run*.sh`). They differ subtly (e.g. `hass.py` vs `/addon/hass.py`, `template: True` vs
   `template: true` casing, restart-loop vs single-shot). When fixing a bug in one, check whether the same
   bug exists in the sibling copies under the other variant directories — there is no shared/templated source.
+  The noble and alpine copies forward stop signals (#530); `rootfs/test/` (WIP) and the upstream-synced HAOS
+  `rootfs/startup.py` were not changed and still have the old behaviour.
 - **`versions.env` is the trigger for CI.** Both sync workflows watch/write this file; hand-editing
   `PREDBAT_VERSION` or `ADDON_VERSION` here (or a push touching `predbat/requirements.txt`) can kick off a
   scheduled build via the `paths:` filters in `sync-predbat.yml`.

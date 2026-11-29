@@ -23,7 +23,7 @@ COPY requirements.lock /
 # hadolint ignore=DL3005,DL3008
 RUN apt-get update && apt-get upgrade -y && \
     apt-get dist-upgrade -y && \
-    apt-get update && apt-get install -y --no-install-recommends python3-minimal libffi-dev && \
+    apt-get update && apt-get install -y --no-install-recommends python3-minimal libffi-dev tini && \
     #build-essential
     apt-get install -y --no-install-recommends python3-pip && \
     pip install --no-cache-dir --break-system-packages --require-hashes -r /requirements.lock && \
@@ -87,5 +87,8 @@ LABEL \
 # shows as unhealthy instead of healthy
 HEALTHCHECK --interval=60s --timeout=5s --start-period=120s \
     CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5052/dash', timeout=4)"]
-# Set the entrypoint to the startup script
-ENTRYPOINT [ "sh", "/addon/run.standalone.sh"]
+# tini is PID 1: it passes SIGTERM/SIGINT on to the startup script (a plain
+# sh as PID 1 ignored them, so docker stop waited out its timeout and sent
+# SIGKILL) and reaps orphaned processes. Plain tini, not -g: startup.py
+# forwards the signal to hass.py itself, so -g would send it twice.
+ENTRYPOINT ["/usr/bin/tini", "--", "sh", "/addon/run.standalone.sh"]
