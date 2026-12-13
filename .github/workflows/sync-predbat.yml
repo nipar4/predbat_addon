@@ -283,7 +283,7 @@ jobs:
 
       - name: Upload SARIF to the Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-${{ matrix.variant }}.sarif
           category: trivy-${{ matrix.variant }}
@@ -312,7 +312,7 @@ jobs:
 
     steps:
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ env.PREDBAT_VERSION }}
           name: Based on Predbat Version ${{ env.PREDBAT_VERSION }}
